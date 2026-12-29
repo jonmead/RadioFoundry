@@ -1345,13 +1345,13 @@ class Radio:
         if not pace or len(frame) <= PASS_CHUNK:
             self.port.write(frame)
             return
-        due = time.monotonic()
+        due = time.perf_counter()
         for i in range(0, len(frame), PASS_CHUNK):
-            wait = due - time.monotonic()
+            wait = due - time.perf_counter()
             if wait > 0:
                 time.sleep(wait)
             self.port.write(frame[i:i + PASS_CHUNK])
-            due = max(due, time.monotonic()) + min(PASS_CHUNK, len(frame) - i) * 10 / pace   # never a catch-up burst
+            due = max(due, time.perf_counter()) + min(PASS_CHUNK, len(frame) - i) * 10 / pace   # never a catch-up burst
 
     def rate(self):
         return getattr(self.port, "baudrate", 0) or 115200
@@ -2505,13 +2505,15 @@ class Radio:
         can't be measured: a UART rate from a wrong clock damages what goes through it."""
         at = []
         while True:
-            sent = time.monotonic()
+            # On older Windows Python builds monotonic() can round a full USB round trip
+            # to zero. Use the high resolution interval clock for both ends of the sample.
+            sent = time.perf_counter()
             v = int.from_bytes(self.peek(TIMER2_VALUE, 4), "little")
-            at.append((sent, time.monotonic(), v))
+            at.append((sent, time.perf_counter(), v))
             mhz = clock_mhz(at)
             if mhz:
                 return mhz * 1000000
-            if time.monotonic() - at[0][0] > CLOCK_MOST:
+            if time.perf_counter() - at[0][0] > CLOCK_MOST:
                 raise DumpError("the radio's clock could not be measured because this computer or the cable responds too "
                                 "irregularly: close other programs, then try again")
             time.sleep(CLOCK_PAUSE)
@@ -3156,7 +3158,7 @@ class FakeRadio:
             a = int.from_bytes(payload[:4], "big")
             c = int.from_bytes(payload[4:6], "big")
             if a == TIMER2_VALUE:
-                self.mem[a] = (-int(time.monotonic() * self.t_hz)) & 0xFFFFFFFF
+                self.mem[a] = (-int(time.perf_counter() * self.t_hz)) & 0xFFFFFFFF
             run = self.univ["run"] if self.univ else LOAD_ADDR
             if run <= a < run + len(self.loaded):
                 body = bytes(self.loaded[a - run:a - run + c])
@@ -3444,7 +3446,7 @@ class FakePass:
 
     def write(self, data):
         data = bytes(data)
-        self.wire.append((time.monotonic(), data))
+        self.wire.append((time.perf_counter(), data))
         if self.passing:
             if data == BRIDGE_EXIT and self.exits_lost:
                 self.exits_lost -= 1
@@ -3474,7 +3476,7 @@ class FakePass:
                 self.uart = CABLE_UARTS[1]      # CFG_UART_THIS
             elif op == 0x02:
                 addr = int.from_bytes(p[:4], "big")
-                v = -int(time.monotonic() * self.t_hz) & 0xFFFFFFFF if addr == TIMER2_VALUE else self.mem.get(addr, 0)
+                v = -int(time.perf_counter() * self.t_hz) & 0xFFFFFFFF if addr == TIMER2_VALUE else self.mem.get(addr, 0)
                 body = v.to_bytes(4, "little")
                 if addr == 0x30080:             # its settings block
                     body = b"UCFG" + bytes(UCFG_UART - 0x84) + self.uart.to_bytes(4, "little")
@@ -4273,7 +4275,7 @@ def self_test():
         r.pass_start("gd88b", 2, None, LOAD_ADDR)
         check(fp.baudrate == during, "PASS at %d MHz: the cable at %d baud (%d)" % (hz // 10**6, during, fp.baudrate))
         pace = int(whole_rate(hz, 115200) * PASS_PACE)
-        n, t0 = len(fp.wire), time.monotonic()
+        n, t0 = len(fp.wire), time.perf_counter()
         r.send(bytes(300))                      # B's stub skips bytes until a frame starts
         sizes = [len(d) for _, d in fp.wire[n:]]
         check(r.pass_pace == pace and sizes == [128, 128, 44] and fp.wire[-1][0] - t0 >= 256 * 10 / pace * 0.95,
