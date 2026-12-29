@@ -63,6 +63,20 @@ def _watch(radio, tx):
     return states, tx.wait(5)
 
 
+@pytest.mark.feature("fm_signaling", optional=True)
+def test_fm_signaling_audio_reader(radio):
+    """Observe the current receiver without tuning it or activating a transmitter."""
+    before = radio.view(["core", "board"])
+    if "board.fm_reader" not in before:
+        skip("not_built", "no FM signaling reader diagnostics")
+    if before["mode"] != "fm" or before["board.fm_reader"] != "1":
+        skip("state", "select regular FM reception with battery save off")
+    time.sleep(0.4)
+    after = radio.view(["board"])
+    assert int(after["board.fm_blocks"]) != int(before["board.fm_blocks"])
+    assert after["board.fm_gaps"] == before["board.fm_gaps"]
+
+
 @pytest.mark.feature("fm", "vfo_fm", optional=True)
 def test_noaa_receive(radio, pytestconfig, request):
     if not {"VFO", "FM"} <= radio.features():

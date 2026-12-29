@@ -6,6 +6,7 @@
 #include "config.h"
 #include "platform.h"
 #include "dmr_rfburst.h"
+#include "radio/fm_signaling.h"
 
 #if CONFIG_DIAG
 
@@ -45,8 +46,37 @@ bool dm32_diag_line(uint8_t i, char *buf, uint8_t len)
 	if (len == 0) {
 		return false;
 	}
+#if CONFIG_FM_SIGNALING
+	// Keep the last PTT ID visible for an unattended receive check. No storage writes.
+	if (i < 3) {
+		out_t line = { buf, buf + len - 1 };
+		const fm_sig_stats_t *s = fm_sig_stats();
+		if (i == 0) {
+			put(&line, "MDC ");
+			if (s->valid)
+				put_x(&line, fm_sig_event(), 4);
+			else
+				put(&line, "----");
+			put(&line, " OK ");
+			put_u(&line, s->valid);
+		} else if (i == 1) {
+			put(&line, "SYNC ");
+			put_u(&line, s->syncs);
+			put(&line, " PL ");
+			put_u(&line, s->tails);
+		} else {
+			put(&line, s->active ? "PCM " : "OFF ");
+			put_u(&line, s->blocks);
+			put(&line, " GAP ");
+			put_u(&line, s->gaps);
+		}
+		*line.p = '\0';
+		return true;
+	}
+	i -= 3;
+#endif
 #if CONFIG_DMR
-	// The DMR modem counters first (bring-up), then the board readings
+	// The DMR modem counters, then the board readings
 	if (i < HRC_DMR_DIAG_LINES) {
 		return hrc_dmr_stats_line(i, buf, len);
 	}

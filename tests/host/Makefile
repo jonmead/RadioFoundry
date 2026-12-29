@@ -978,14 +978,17 @@ run-chips: sky72310Test hrc5000Test sctTest sctNxdnTest nmeaLineTest gpsRxTest g
 
 # Sub-audio: the DCS Golay word, and the software CTCSS / DCS detector and tone generators for radios without a sub-audio chip
 # (docs/spec/hardware-md380.md 6.4), on synthetic signals
-TESTS   += subaudioDspTest
+TESTS   += subaudioDspTest fmSignalingTest
+fmSignalingTest: fmSignalingTest.c $(CORE)/radio/fm_signaling.c $(CORE)/radio/fm_signaling.h
+	$(CC) $(CFLAGS) -I$(CORE) -DCONFIG_FM_SIGNALING=1 -Wshadow -o $@ fmSignalingTest.c $(CORE)/radio/fm_signaling.c -lm
 SUBAUDIO_ALL := $(wildcard $(ROOT)/drivers/rf/subaudio/*.c)
 
 subaudioDspTest: subaudioDspTest.c $(SUBAUDIO_ALL) $(wildcard $(ROOT)/drivers/rf/subaudio/*.h) $(CORE)/radio/tones.c
 	$(CC) $(CFLAGS) -I$(ROOT)/hal -Wshadow -o $@ subaudioDspTest.c $(SUBAUDIO_ALL) $(CORE)/radio/tones.c -lm
 
 run: run-subaudio
-run-subaudio: subaudioTest subaudioDspTest
+run-subaudio: subaudioTest subaudioDspTest fmSignalingTest
+	./fmSignalingTest
 	./subaudioTest
 	./subaudioDspTest
 .PHONY: run-subaudio

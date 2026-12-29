@@ -370,6 +370,12 @@
 #ifndef CONFIG_APRS_RX
 #define CONFIG_APRS_RX			CONFIG_APRS_AFSK
 #endif
+#ifndef CONFIG_FM_SIGNALING
+#define CONFIG_FM_SIGNALING 0
+#endif
+#if CONFIG_FM_SIGNALING && !(CONFIG_FM && CONFIG_DMR && CONFIG_APRS_RX)
+#error "FM signaling needs the shared FM audio reader (FM, DMR and APRS_RX)"
+#endif
 #ifndef CONFIG_APRS_IGATE
 #define CONFIG_APRS_IGATE		(CONFIG_APRS_RX && CONFIG_HOSTLINK)
 #endif

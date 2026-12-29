@@ -313,8 +313,18 @@ rather than show "VOX on" for a VOX that never keys.
 
 ### 3.5 Squelch tail elimination
 
-No reverse burst or tone-loss signal from the other station is acted on yet; closing early on CTCSS loss conflicts
-with the tone debounce (8 polls) that keeps fades from chopping audio.
+With `CONFIG_FM_SIGNALING`, the primary FM receiver reads 8 kHz PCM ahead of the speaker gate. A programmed
+receive CTCSS tone selects the frequency for coherent phase tracking. Two consistent 32 ms blocks before
+and after a large phase step qualify a reverse burst. The speaker closes for up to 270 ms of samples.
+Tone loss alone keeps the normal debounce. A receiver that filters PL out of the audio copy cannot use this detector.
+
+Data-operated squelch (DOS) delays speaker opening by 90 ms and holds it muted for 150 ms of samples after
+MDC1200 sync. Monitor bypasses both mutes. A trailing burst can be audible until sync. Five timing phases
+compare the 1200 and 1800 Hz tones and test the differential sync. The receiver deinterleaves a 112-bit
+payload and checks convolutional parity and CRC before announcing a PTT ID. It ignores other commands.
+An interrupted stream discards partial packets and phase history. There is no transmit signaling change.
+References include [reverse burst timing](https://www.repeater-builder.com/micor/reverseburst.html)
+and the [MDC1200 wire format](https://easstation.com/docs/reference/protocols/MDC1200).
 
 The noise squelch shortens the tail itself. It closes after `RADIO_SQL_CLOSE_POLLS` (2) polls over the close line
 (open threshold + `RADIO_SQL_HYST_DB`), 50 ms, but after one poll when the noise is `RADIO_SQL_FAST_CLOSE_DB` (12 dB)

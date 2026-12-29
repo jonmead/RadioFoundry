@@ -8,6 +8,7 @@
 #include "board.h"
 #include "radio/voice_gain.h"
 #include "radio/radio_sm.h"
+#include "radio/fm_signaling.h"
 #include "radio/tones.h"
 #include "settings/settings.h"
 #include "config.h"
@@ -937,6 +938,11 @@ static void outputs(radio_sm_t *sm)
 	}
 #endif
 	bool spk = open && !bcast;
+#if CONFIG_FM_SIGNALING
+	// Suppress only speaker audio. Carrier sense, scan dwell and the unmuted PCM feed continue.
+	if (fm_sig_mute(spk && fm && !sm->view.am, sm->view.monitor, sm->led_now))
+		spk = false;
+#endif
 	bool muted = false;
 #if CONFIG_APRS_RX
 	// APRS > Mute APRS audio: on the APRS frequency the speaker stays silent, the LED and the decoder go on. Monitor

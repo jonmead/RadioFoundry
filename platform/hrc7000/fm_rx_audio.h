@@ -16,7 +16,13 @@
 #define HRC_FM_RX_HOST		(CONFIG_APRS_RX && CONFIG_NET_USRP && CONFIG_DMR)
 
 #if CONFIG_APRS_RX
-typedef enum { HRC_FM_RX_APRS, HRC_FM_RX_STREAM, HRC_FM_RX_READERS } hrc_fm_rx_reader_t;
+typedef enum {
+	HRC_FM_RX_APRS, HRC_FM_RX_STREAM,
+#if CONFIG_FM_SIGNALING
+	HRC_FM_RX_SIGNAL,
+#endif
+	HRC_FM_RX_READERS
+} hrc_fm_rx_reader_t;
 
 // Once, from the radio init, after the modem is attached
 void hrc_fm_rx_attach(hrc7000_t *modem);

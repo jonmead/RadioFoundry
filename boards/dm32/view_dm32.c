@@ -5,6 +5,7 @@
 #include "config.h"
 #if CONFIG_DEBUGLINK	// the whole file
 #include "dm32.h"
+#include "radio/fm_signaling.h"
 #include "debuglink/dl_fmt.h"
 
 bool dm32_view_line(uint8_t i, char *buf, uint8_t len)
@@ -21,6 +22,16 @@ bool dm32_view_line(uint8_t i, char *buf, uint8_t len)
 		dl_fmt(buf, len, "rx_gain=0x%04x", (unsigned)v);
 		return true;
 	}
+#if CONFIG_FM_SIGNALING
+	case 2: dl_fmt(buf, len, "fm_reader=%u", (unsigned)fm_sig_stats()->active); return true;
+	case 3: dl_fmt(buf, len, "fm_blocks=%u", (unsigned)fm_sig_stats()->blocks); return true;
+	case 4: dl_fmt(buf, len, "fm_gaps=%u", (unsigned)fm_sig_stats()->gaps); return true;
+	case 5: dl_fmt(buf, len, "mdc_sync=%u", (unsigned)fm_sig_stats()->syncs); return true;
+	case 6: dl_fmt(buf, len, "mdc_valid=%u", (unsigned)fm_sig_stats()->valid); return true;
+	case 7: dl_fmt(buf, len, "pl_tails=%u", (unsigned)fm_sig_stats()->tails); return true;
+	case 8: dl_fmt(buf, len, "fm_muted=%u", (unsigned)fm_sig_stats()->muted); return true;
+	case 9: dl_fmt(buf, len, "last_tx_pl=0x%08x", (unsigned)dm32_last_tx_pl()); return true;
+#endif
 	default:
 		return false;
 	}

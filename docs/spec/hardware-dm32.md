@@ -1401,6 +1401,28 @@ speaker plays FM through the HR_C7000 instead of straight from the FD6818. A fla
 320-400 Hz 1-10 dB under the tones: 50-80 % decode with one demodulator path, 12 of 12 with both. Both paths take about
 6 % of the CPU at 8 kHz.
 
+#### Experimental FM signaling receiver
+
+The [FM signaling detector](radio-features.md#35-squelch-tail-elimination) takes a separate reader
+on the existing 8 kHz ring. Normal FM reception therefore uses the same speaker route as APRS
+reception while the reader runs. The reader stops on sleep, transmit or retune. With no reader
+the usual speaker gate applies. Test on the radio with battery save disabled first.
+
+The first Diagnostics page keeps the last valid MDC ID, valid packet count, sync and turn-off
+counts, PCM batches and gaps for this power session. A retune keeps these historical counters.
+The debug link board section shows `fm_reader`, `fm_blocks` (PCM batches), `fm_gaps`,
+`mdc_sync`, `mdc_valid`, `pl_tails` and `fm_muted`. With a matching receive CTCSS tone,
+compare a known 120-degree turn-off with a normal fade. The audio copy may attenuate the PL
+tone too far to detect. Check ordinary speech, MDC at both ends of a call, APRS operation and
+switching back to digital. On one DM-32UV the build booted and the FM sample counter
+advanced without reported gaps during dual watch. The detectors passed synthetic tests.
+Over-the-air decoding, burst suppression and reverse burst detection still need confirmation.
+
+`last_tx_pl` records the modem settings at the last FM key-up. Bit 31 marks a snapshot,
+bit 17 marks a custom tone, bit 16 is CTCSS enable, bits 15–8 are the subvoice deviation
+setting and bits 7–0 are the tone address. Narrow FM with 131.8 Hz should report
+`0x80013214`. This cannot measure the actual transmitted tone or deviation.
+
 ### 9.2 PCM paths for USB and serial audio
 
 For the USB audio design ([usb-audio.md](usb-audio.md) 2). Not measured.

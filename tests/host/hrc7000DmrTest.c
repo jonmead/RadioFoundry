@@ -1515,6 +1515,17 @@ static void test_subtone(void)
 	CHECK(REG(C7_SUBVOICE_COEF) == 0x07D03210u);
 	hrc7000_fm_tx(&dev, true);
 	CHECK(REG(C7_SUBVOICE_COEF) == 0x07D06410u);
+	// Narrow FM, RX and TX PL 131.8 Hz. A custom tone left by the previous channel must not win.
+	hrc7000_fm_idle(&dev);
+	hrc7000_set_subtone(&dev, true, HRC7000_TONE_CTCSS, 1234);
+	CHECK(REG(C7_USER_DEFINE_CTC) != 0);
+	hrc7000_set_subtone(&dev, true, HRC7000_TONE_CTCSS, 1318);
+	hrc7000_fm_tx(&dev, false);
+	CHECK((REG(C7_CTCSS_ADDR) & 0xff) == 0x14);
+	CHECK(REG(C7_USER_DEFINE_CTC) == 0);
+	CHECK((REG(C7_FM_MOD) & (1u << 3)) != 0);
+	CHECK((REG(C7_SUBVOICE_COEF) & 0xff00) == 0x3200);
+	hrc7000_fm_idle(&dev);
 }
 
 // FM receive audio (8.5): the half FM_ADDR_SW names, high byte first; the interrupt bit in the mask; the engine's

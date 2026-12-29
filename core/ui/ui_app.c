@@ -17,6 +17,7 @@
 #include <string.h>
 #include "board.h"
 #include "ui_app.h"
+#include "radio/fm_signaling.h"
 #include "ui_nav.h"
 #include "ui_svc.h"
 #include "ui_svc_aprs.h"
@@ -2898,6 +2899,21 @@ __attribute__((noinline)) bool ui_app_tick(const radio_view_t *v, uint32_t now_m
 		dirty = true;
 	}
 	zone_queued = queued;
+#endif
+#if CONFIG_FM_SIGNALING
+	static uint32_t shown;
+	uint32_t packet = fm_sig_event();
+	if (packet != shown) {
+		shown = packet;
+		if (v->ch.mode == RADIO_MODE_FM && !v->am && !v->bcast) {
+			static char label[10];
+			sbuf_t b;
+			sb_init(&b, label, sizeof label);
+			sb_str(&b, "MDC ");
+			sb_hex(&b, packet & 0xffffu, 4);
+			ui_toast(label);
+		}
+	}
 #endif
 #if CONFIG_DMR
 	recent_update(v);

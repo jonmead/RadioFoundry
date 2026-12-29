@@ -18,6 +18,7 @@
 #include "rf/fd6818/fd6818.h"
 #include "modem/hrc7000/hrc7000.h"
 #include "fm_rx_audio.h"
+#include "radio/fm_signaling.h"
 #include "audio_route.h"
 #include "hrc_afsk.h"
 #include "hrc_board.h"
@@ -620,12 +621,54 @@ static void css_words(bool dcs)
 	}
 }
 
+#if CONFIG_FM_SIGNALING
+static uint32_t sig_dropped;
+
+static void sig_stop(void)
+{
+	if (fm_sig_stats()->active) {
+		hrc_fm_rx_use(HRC_FM_RX_SIGNAL, false);
+		fm_sig_reset(false, 0);
+	}
+}
+
+static void sig_poll(void)
+{
+	if (!fm_sig_stats()->active)
+		return;
+	uint32_t halves, lost;
+	hrc_fm_rx_stats(&halves, &lost);
+	int16_t buf[32];
+	if (lost != sig_dropped) {
+		sig_dropped = lost;
+		fm_sig_gap();
+		// Rejoin at the head so old audio can't be spliced onto a new burst.
+		hrc_fm_rx_use(HRC_FM_RX_SIGNAL, false);
+		if (!hrc_fm_rx_use(HRC_FM_RX_SIGNAL, true))
+			fm_sig_reset(false, 0);
+		return;
+	}
+	uint16_t available = hrc_fm_rx_avail(HRC_FM_RX_SIGNAL);
+	while (available) {
+		uint16_t n = hrc_fm_rx_read_by(HRC_FM_RX_SIGNAL, buf, available < 32 ? available : 32);
+		if (!n)
+			break;
+		fm_sig_feed(buf, n);
+		available -= n;
+	}
+}
+#else
+static inline void sig_stop(void) {}
+static inline void sig_poll(void) {}
+#endif
+
 static void set_mode(radio_mode_t m)
 {
 	wake();
 	if (m == mode) {
 		return;
 	}
+	sig_stop();
 	if (BOARD_FM_AF_GATED) {
 		fm_af_ready = false;	// the mode table owns 0x47 even if a beep ends during the switch
 	}
@@ -668,6 +711,7 @@ static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am, 
 	if (!board_in_band(hz, false) || (am && mode != RADIO_MODE_FM)) {
 		return false;
 	}
+	sig_stop();
 	dmr_disarm();	// a retune ends DMR TX (the hotspot's rx() disarms too)
 	bool back = keep && mode == RADIO_MODE_DMR && have_rx && hz == rx_hz && !asleep;
 	wake();
@@ -712,6 +756,13 @@ static bool rx_tune(uint32_t hz, radio_bw_t bw, const subtone_t *tone, bool am, 
 	rx_tone = tone != NULL ? *tone : (subtone_t){ TONE_NONE, 0 };
 	have_rx = true;
 	transmitting = false;
+#if CONFIG_FM_SIGNALING
+	if (mode == RADIO_MODE_FM && !am && hrc_fm_rx_use(HRC_FM_RX_SIGNAL, true)) {
+		uint32_t halves;
+		hrc_fm_rx_stats(&halves, &sig_dropped);
+		fm_sig_reset(true, rx_tone.type == TONE_CTCSS ? rx_tone.value : 0);
+	}
+#endif
 	rx_gate();
 	speaker_source();
 	return true;
@@ -775,11 +826,21 @@ static void keyup_plan(uint32_t hz)
 }
 #endif
 
+#if CONFIG_FM_SIGNALING && CONFIG_DEBUGLINK
+static volatile uint32_t last_tx_pl;
+
+uint32_t dm32_last_tx_pl(void)
+{
+	return last_tx_pl;
+}
+#endif
+
 static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 {
 	if (!board_in_band(hz, true) || rf_unlocked) {
 		return false;
 	}
+	sig_stop();
 	wake();
 	tx_uhf = hz >= UHF_FROM_HZ;
 	tx_drive = level_drive(hz, power);
@@ -829,6 +890,13 @@ static bool tx(uint32_t hz, radio_bw_t bw, uint8_t power, const subtone_t *tone)
 		hrc7000_set_subtone(&modem, true, c7_tone(tone != NULL ? tone->type : TONE_NONE),
 			tone != NULL ? tone->value : 0);	// before FM_PTT: the modem takes the DCS code then
 		hrc7000_fm_tx(&modem, tx_wide);
+#if CONFIG_FM_SIGNALING && CONFIG_DEBUGLINK
+		// Capture configuration at FM key-up for later inspection with PTT released.
+		last_tx_pl = (1u << 31) | ((hrc7000_rd(&modem, C7_FM_MOD) & 8u) << 13) |
+			(hrc7000_rd(&modem, C7_CTCSS_ADDR) & 0xffu) |
+			(hrc7000_rd(&modem, C7_SUBVOICE_COEF) & 0xff00u) |
+			((hrc7000_rd(&modem, C7_USER_DEFINE_CTC) >> 31) << 17);
+#endif
 		if (!BOARD_PATH_PIN_BY_MODE) {
 			hrc_pin_write(PIN_MIC_PATH, true);
 		}
@@ -980,6 +1048,7 @@ static bool tx_dtmf(char digit)
 
 static void status(radio_status_t *st)
 {
+	sig_poll();
 	uint16_t r67 = fd6818_read(&fd, FD_REG_RSSI);
 	uint16_t r65 = fd6818_read(&fd, FD_REG_NOISE);
 	uint16_t r0c = fd6818_read(&fd, FD6818_REG_CSS_STATUS);
@@ -1208,6 +1277,7 @@ static void rx_sleep(bool sleep)
 		return;
 	}
 	if (sleep) {
+		sig_stop();
 		fd6818_rx_sleep(&fd, true, FD6818_MODE_FM);
 		lna(rx_hz, false);
 		asleep = true;
